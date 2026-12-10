@@ -209,4 +209,7 @@ public class Configuration {
     @ConfigProperty(name = "environment-driver.artifactory.default-dependency-repo", defaultValue = "3H")
     Optional<String> artifactoryDefaultDependencyRepo;
 
+    @ConfigProperty(name = "environment-driver.github-app-authentication-enabled", defaultValue = "false")
+    Boolean githubAppAuthenticationEnabled;
+
 }

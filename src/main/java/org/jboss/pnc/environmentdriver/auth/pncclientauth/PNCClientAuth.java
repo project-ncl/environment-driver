@@ -1,4 +1,4 @@
-package org.jboss.pnc.environmentdriver.pncclientauth;
+package org.jboss.pnc.environmentdriver.auth.pncclientauth;
 
 import java.io.IOException;
 

@@ -69,12 +69,15 @@ import org.jboss.pnc.common.Random;
 import org.jboss.pnc.common.Strings;
 import org.jboss.pnc.common.log.MDCUtils;
 import org.jboss.pnc.common.otel.OtelUtils;
+import org.jboss.pnc.environmentdriver.auth.pncclientauth.PNCClientAuth;
+import org.jboss.pnc.environmentdriver.auth.scmauth.GithubAppClient;
 import org.jboss.pnc.environmentdriver.clients.ArtifactoryClient;
 import org.jboss.pnc.environmentdriver.clients.IndyService;
 import org.jboss.pnc.environmentdriver.enums.PodErrorStatuses;
 import org.jboss.pnc.environmentdriver.exceptions.BadResourcesRequestException;
 import org.jboss.pnc.environmentdriver.exceptions.DriverException;
 import org.jboss.pnc.environmentdriver.exceptions.FailedResponseException;
+import org.jboss.pnc.environmentdriver.exceptions.GithubException;
 import org.jboss.pnc.environmentdriver.exceptions.QuotaExceededException;
 import org.jboss.pnc.environmentdriver.exceptions.StoppingException;
 import org.jboss.pnc.environmentdriver.exceptions.TemporarilyUnableToStartException;
@@ -83,7 +86,6 @@ import org.jboss.pnc.environmentdriver.exceptions.UnableToStartException;
 import org.jboss.pnc.environmentdriver.model.RTCreateTokenRequest;
 import org.jboss.pnc.environmentdriver.model.RTRevokeTokenRequest;
 import org.jboss.pnc.environmentdriver.model.RTToken;
-import org.jboss.pnc.environmentdriver.pncclientauth.PNCClientAuth;
 import org.jboss.pnc.environmentdriver.runtime.ApplicationLifecycle;
 import org.jboss.pnc.pncmetrics.GaugeMetric;
 import org.slf4j.Logger;
@@ -165,6 +167,9 @@ public class Driver {
 
     @Inject
     BifrostLogUploader bifrostLogUploader;
+
+    @Inject
+    GithubAppClient githubAppClient;
 
     @RestClient
     IndyService indyService;
@@ -272,6 +277,15 @@ public class Driver {
             podTemplateProperties.put(ARCHIVAL_SERVICE_BUILD_CONFIG_ID, environmentCreateRequest.getBuildConfigId());
         } else {
             podTemplateProperties.put(ARCHIVAL_SERVICE_BUILD_CONFIG_ID, "");
+        }
+
+        if (configuration.githubAppAuthenticationEnabled) {
+            try {
+                String githubToken = githubAppClient.getToken(Optional.empty()).getToken();
+                podTemplateProperties.put("githubToken", githubToken);
+            } catch (GithubException e) {
+                return CompletableFuture.failedFuture(e);
+            }
         }
 
         try {
