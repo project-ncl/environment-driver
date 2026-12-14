@@ -20,6 +20,7 @@ package org.jboss.pnc.environmentdriver;
 import java.net.URI;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import jakarta.enterprise.context.Dependent;
@@ -164,6 +165,12 @@ public class Configuration {
 
     @ConfigProperty(name = "environment-driver.callback-retry-max-delay-msec", defaultValue = "5000")
     long callbackRetryMaxDelayMsec;
+
+    @ConfigProperty(name = "environment-driver.store-tool-names")
+    Map<String, String> storeToolNames;
+
+    @ConfigProperty(name = "environment-driver.image-tool-names")
+    Map<String, String> imageToolNames;
 
     /**
      * Added to help migration to a different platform where Indy is not present.
