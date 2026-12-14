@@ -172,6 +172,9 @@ public class Configuration {
     @ConfigProperty(name = "environment-driver.image-tool-names")
     Map<String, String> imageToolNames;
 
+    @ConfigProperty(name = "environment-driver.store-tools-manifest", defaultValue = "store-tools-manifest")
+    String storeToolsManifest;
+
     /**
      * Added to help migration to a different platform where Indy is not present.
      * Can be removed once the migration is complete
