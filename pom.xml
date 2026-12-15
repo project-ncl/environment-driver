@@ -74,7 +74,7 @@
     <quarkus.package.jar.type>uber-jar</quarkus.package.jar.type>
 
     <version.pnc-api>4.0.2</version.pnc-api>
-    <version.pnc-common>4.0.0</version.pnc-common>
+    <version.pnc-common>4.0.1</version.pnc-common>
     <version.pncmetrics>4.0.0</version.pncmetrics>
     <version.failsafe>2.4.4</version.failsafe>
     <version.commons-text>1.15.0</version.commons-text>
