@@ -302,6 +302,28 @@ environment-driver:
         spec:
           nodeSelector:
             acceptpncbuildagent: 'true'
+          initContainers:
+            # Without TOOLS_SOURCE=STORE the driver removes setup-tools, /mnt/tools mounts and volumes only setup-tools uses.
+            - name: setup-tools
+              image: "%{image}"
+              env:
+                - name: STORE_TOOLS
+                  value: "%{storeTools}"
+                - name: STORE_TOOLS_DEFAULT
+                  value: "%{storeToolsDefault}"
+              volumeMounts:
+                - name: store-tools
+                  mountPath: /mnt/store-tools
+                  readOnly: true
+                - name: tools
+                  mountPath: /mnt/tools
+          volumes:
+            - name: store-tools
+              persistentVolumeClaim:
+                claimName: store-tools
+                readOnly: true
+            - name: tools
+              emptyDir: {}
           containers:
             - name: pnc-build-agent-container
               image: "%{image}"
@@ -309,7 +331,12 @@ environment-driver:
                 - name: http
                   containerPort: %{containerPort}
                   protocol: TCP
+              volumeMounts:
+                - name: tools
+                  mountPath: /mnt/tools
               env:
+                - name: IMAGE_TOOLS
+                  value: "%{imageTools}"
                 - name: firewallAllowedDestinations
                   value: "%{firewallAllowedDestinations}"
                 - name: allowedHttpOutgoingDestinations

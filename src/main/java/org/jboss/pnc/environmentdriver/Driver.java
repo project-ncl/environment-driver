@@ -35,6 +35,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CancellationException;
@@ -56,6 +57,8 @@ import org.jboss.pnc.api.constants.HttpHeaders;
 import org.jboss.pnc.api.constants.MDCHeaderKeys;
 import org.jboss.pnc.api.constants.MDCKeys;
 import org.jboss.pnc.api.dto.Request;
+import org.jboss.pnc.api.enums.ResultStatus;
+import org.jboss.pnc.api.environmentdriver.dto.BuilderTool;
 import org.jboss.pnc.api.environmentdriver.dto.EnvironmentCompleteResponse;
 import org.jboss.pnc.api.environmentdriver.dto.EnvironmentCreateRequest;
 import org.jboss.pnc.api.environmentdriver.dto.EnvironmentCreateResponse;
@@ -67,6 +70,7 @@ import org.jboss.pnc.bifrost.upload.LogMetadata;
 import org.jboss.pnc.bifrost.upload.TagOption;
 import org.jboss.pnc.common.Random;
 import org.jboss.pnc.common.Strings;
+import org.jboss.pnc.common.log.LogSanitizer;
 import org.jboss.pnc.common.log.MDCUtils;
 import org.jboss.pnc.common.otel.OtelUtils;
 import org.jboss.pnc.environmentdriver.clients.ArtifactoryClient;
@@ -75,6 +79,7 @@ import org.jboss.pnc.environmentdriver.enums.PodErrorStatuses;
 import org.jboss.pnc.environmentdriver.exceptions.BadResourcesRequestException;
 import org.jboss.pnc.environmentdriver.exceptions.DriverException;
 import org.jboss.pnc.environmentdriver.exceptions.FailedResponseException;
+import org.jboss.pnc.environmentdriver.exceptions.InvalidToolsException;
 import org.jboss.pnc.environmentdriver.exceptions.QuotaExceededException;
 import org.jboss.pnc.environmentdriver.exceptions.StoppingException;
 import org.jboss.pnc.environmentdriver.exceptions.TemporarilyUnableToStartException;
@@ -85,6 +90,8 @@ import org.jboss.pnc.environmentdriver.model.RTRevokeTokenRequest;
 import org.jboss.pnc.environmentdriver.model.RTToken;
 import org.jboss.pnc.environmentdriver.pncclientauth.PNCClientAuth;
 import org.jboss.pnc.environmentdriver.runtime.ApplicationLifecycle;
+import org.jboss.pnc.environmentdriver.tools.EnvironmentTools;
+import org.jboss.pnc.environmentdriver.tools.ToolsResolver;
 import org.jboss.pnc.pncmetrics.GaugeMetric;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -99,10 +106,12 @@ import io.fabric8.kubernetes.api.model.ContainerStatus;
 import io.fabric8.kubernetes.api.model.HasMetadata;
 import io.fabric8.kubernetes.api.model.Pod;
 import io.fabric8.kubernetes.api.model.PodList;
+import io.fabric8.kubernetes.api.model.PodSpec;
 import io.fabric8.kubernetes.api.model.Quantity;
 import io.fabric8.kubernetes.api.model.Service;
 import io.fabric8.kubernetes.api.model.ServiceList;
 import io.fabric8.kubernetes.api.model.ServicePort;
+import io.fabric8.kubernetes.api.model.VolumeMount;
 import io.fabric8.kubernetes.client.KubernetesClientException;
 import io.fabric8.openshift.api.model.Route;
 import io.fabric8.openshift.client.OpenShiftClient;
@@ -133,6 +142,11 @@ public class Driver {
     public static final String ERROR_MESSAGE_TEMPLATE_PARSE = " The builder pod failed to start because an error occured while parsing either the pod or the service template.";
     public static final String ERROR_MESSAGE_EXCEEDED_QUOTA = " The maximum quota available for the build environments has been exceeded.";
     public static final String BUILD_CONTAINER_NAME = "pnc-build-agent-container";
+
+    /** init container that copies the requested tools from the store into the tools mount */
+    public static final String SETUP_TOOLS_CONTAINER_NAME = "setup-tools";
+    /** where setup-tools puts the tools for the build container */
+    public static final String TOOLS_MOUNT_PATH = "/mnt/tools";
 
     @Inject
     @UserLogger
@@ -165,6 +179,9 @@ public class Driver {
     @Inject
     BifrostLogUploader bifrostLogUploader;
 
+    @Inject
+    ToolsResolver toolsResolver;
+
     @RestClient
     IndyService indyService;
 
@@ -190,6 +207,21 @@ public class Driver {
             @SpanAttribute(value = "environmentCreateRequest") EnvironmentCreateRequest environmentCreateRequest) {
         if (lifecycle.isShuttingDown()) {
             throw new StoppingException();
+        }
+
+        Map<String, String> environmentAttributes = Objects
+                .requireNonNullElse(environmentCreateRequest.getEnvironmentAttributes(), Map.of());
+        EnvironmentTools environmentTools;
+        try {
+            environmentTools = toolsResolver.resolve(environmentAttributes);
+        } catch (InvalidToolsException | DriverException e) {
+            userLogger.error(ERROR_MESSAGE_INTRO + LogSanitizer.clean(e.getMessage()));
+            return CompletableFuture.failedFuture(e);
+        }
+
+        Map<String, String> toolsTemplateProperties = environmentTools.podTemplateProperties();
+        if (environmentTools.fromStore()) {
+            userLogger.info("{}", environmentTools.summary());
         }
 
         String accessToken = "";
@@ -275,6 +307,8 @@ public class Driver {
             podTemplateProperties.put(ARCHIVAL_SERVICE_BUILD_CONFIG_ID, "");
         }
 
+        podTemplateProperties.putAll(toolsTemplateProperties);
+
         try {
             podTemplateProperties.putAll(mdcToMap());
         } catch (DriverException e) {
@@ -306,7 +340,8 @@ public class Driver {
             processPod(
                     podCreationModel,
                     environmentCreateRequest.isSidecarEnabled(),
-                    environmentCreateRequest.isSidecarArchiveEnabled());
+                    environmentCreateRequest.isSidecarArchiveEnabled(),
+                    environmentTools.fromStore());
             return openShiftClient.pods().create(podCreationModel);
         }, executor);
 
@@ -340,6 +375,7 @@ public class Driver {
                     podName,
                     environmentCreateRequest.getCompletionCallback(),
                     sshPassword,
+                    environmentTools.resultTools(),
                     mdc);
             return new EnvironmentCreateResponse(environmentId, getCancelRequest(environmentId));
         }, executor).exceptionally(throwable -> {
@@ -469,7 +505,7 @@ public class Driver {
         return builder.toString();
     }
 
-    private void processPod(Pod pod, boolean sidecarEnabled, boolean sidecarArchiveEnabled) {
+    static void processPod(Pod pod, boolean sidecarEnabled, boolean sidecarArchiveEnabled, boolean toolsFromStore) {
         if (!sidecarEnabled) {
             List<Container> containers = pod.getSpec().getContainers();
             Optional<Container> sidecarContainer = containers.stream()
@@ -486,6 +522,41 @@ public class Driver {
                     .findFirst();
             sidecarInitContainer.ifPresent(initContainers::remove);
         }
+
+        Optional<Container> setupTools = findSetupTools(pod.getSpec());
+        if (toolsFromStore && setupTools.isEmpty()) {
+            throw new IllegalStateException(
+                    "The pod template has no " + SETUP_TOOLS_CONTAINER_NAME + " init container for the store tools.");
+        }
+        if (!toolsFromStore) {
+            setupTools.ifPresent(c -> removeSetupTools(pod.getSpec(), c));
+        }
+    }
+
+    /** Removes setup-tools, the tools mounts and the volumes no other container mounts. */
+    private static void removeSetupTools(PodSpec spec, Container setupTools) {
+        spec.getInitContainers().remove(setupTools);
+
+        List<Container> containers = new ArrayList<>(spec.getInitContainers());
+        containers.addAll(spec.getContainers());
+        containers.forEach(c -> c.getVolumeMounts().removeIf(m -> TOOLS_MOUNT_PATH.equals(m.getMountPath())));
+
+        Set<String> setupToolsVolumes = setupTools.getVolumeMounts()
+                .stream()
+                .map(VolumeMount::getName)
+                .collect(Collectors.toSet());
+        Set<String> stillMounted = containers.stream()
+                .flatMap(c -> c.getVolumeMounts().stream())
+                .map(VolumeMount::getName)
+                .collect(Collectors.toSet());
+        spec.getVolumes().removeIf(v -> setupToolsVolumes.contains(v.getName()) && !stillMounted.contains(v.getName()));
+    }
+
+    private static Optional<Container> findSetupTools(PodSpec spec) {
+        return spec.getInitContainers()
+                .stream()
+                .filter(c -> SETUP_TOOLS_CONTAINER_NAME.equals(c.getName()))
+                .findFirst();
     }
 
     private Request getCancelRequest(String environmentId) {
@@ -689,6 +760,7 @@ public class Driver {
             String podName,
             Request completionCallback,
             String sshPassword,
+            List<BuilderTool> tools,
             Map<String, String> mdc) {
         lifecycle.addActiveOperation();
         CompletableFuture<URI> serviceRunning = isServiceRunning(serviceName);
@@ -744,8 +816,13 @@ public class Driver {
                             gaugeMetric.ifPresent(g -> g.incrementMetric(METRICS_POD_STARTED_FAILED_KEY));
                         }
                     } else {
-                        EnvironmentCreateResult environmentCreateResult = EnvironmentCreateResult
-                                .success(serviceUriWithContext, configuration.getWorkingDirectory(), sshPassword);
+                        EnvironmentCreateResult environmentCreateResult = EnvironmentCreateResult.builder()
+                                .status(ResultStatus.SUCCESS)
+                                .environmentBaseUri(serviceUriWithContext)
+                                .workingDirectory(configuration.getWorkingDirectory())
+                                .sshPassword(sshPassword)
+                                .tools(tools)
+                                .build();
                         callback = callback(completionCallback, environmentCreateResult, mdc);
                         gaugeMetric.ifPresent(g -> g.incrementMetric(METRICS_POD_STARTED_SUCCESS_KEY));
                     }
