@@ -4,7 +4,7 @@ import java.io.IOException;
 
 import jakarta.enterprise.context.ApplicationScoped;
 
-import org.jboss.pnc.environmentdriver.pncclientauth.PNCClientAuth;
+import org.jboss.pnc.environmentdriver.auth.pncclientauth.PNCClientAuth;
 
 import io.quarkus.test.Mock;
 
