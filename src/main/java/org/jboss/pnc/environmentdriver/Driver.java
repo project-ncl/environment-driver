@@ -93,7 +93,6 @@ import org.slf4j.MDC;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.exc.MismatchedInputException;
-import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
 
 import io.fabric8.kubernetes.api.model.Container;
 import io.fabric8.kubernetes.api.model.ContainerStatus;
@@ -169,7 +168,9 @@ public class Driver {
     @RestClient
     IndyService indyService;
 
-    ObjectMapper yamlMapper = new ObjectMapper(new YAMLFactory());
+    @Inject
+    @Yaml
+    ObjectMapper yamlMapper;
 
     @RestClient
     ArtifactoryClient artifactoryClient;

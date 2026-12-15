@@ -25,12 +25,12 @@ import jakarta.inject.Inject;
 
 import org.jboss.pnc.api.environmentdriver.dto.BuilderTool;
 import org.jboss.pnc.environmentdriver.Configuration;
+import org.jboss.pnc.environmentdriver.Yaml;
 import org.jboss.pnc.environmentdriver.exceptions.DriverException;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
 
 import io.fabric8.kubernetes.api.model.ConfigMap;
 import io.fabric8.kubernetes.client.KubernetesClientException;
@@ -51,7 +51,9 @@ public class StoreToolsManifest {
     @Inject
     OpenShiftClient openShiftClient;
 
-    private final ObjectMapper yamlMapper = new ObjectMapper(new YAMLFactory());
+    @Inject
+    @Yaml
+    ObjectMapper yamlMapper;
 
     /**
      * @throws DriverException if the manifest cannot be read, parsed, or has a tool without name or version

@@ -138,6 +138,7 @@ environment-driver:
   # Environment attribute -> name of a tool baked in the image, e.g. GCC=15 -> gcc 15
   image-tool-names:
     GCC: gcc
+  ignored-attributes: [OS, IMAGE_DIGEST_REF, IMAGE_MANIFEST_URL, DEPRECATION_REPLACEMENT]
   openshift:
     ssh-service-port-name: 2222-ssh
     pod: |

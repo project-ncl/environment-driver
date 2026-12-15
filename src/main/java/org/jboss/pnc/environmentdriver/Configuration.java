@@ -22,6 +22,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 import jakarta.enterprise.context.Dependent;
 
@@ -171,6 +172,9 @@ public class Configuration {
 
     @ConfigProperty(name = "environment-driver.image-tool-names")
     Map<String, String> imageToolNames;
+
+    @ConfigProperty(name = "environment-driver.ignored-attributes")
+    Set<String> ignoredAttributes;
 
     @ConfigProperty(name = "environment-driver.store-tools-manifest", defaultValue = "store-tools-manifest")
     String storeToolsManifest;
