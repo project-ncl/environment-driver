@@ -122,6 +122,23 @@ environment-driver:
   service-running-retry-max-delay-msec: 5000
   callback-retry-delay-msec: 500
   callback-retry-max-delay-msec: 5000
+  # Environment attribute -> tool name in the store manifest, e.g. JDK=21 -> java 21
+  store-tool-names:
+    JDK: java
+    MAVEN: maven
+    GRADLE: gradle
+    NODEJS: nodejs
+    NPM: npm
+    YARN: yarn
+    SBT: sbt
+    ANT: ant
+    KOTLIN: kotlin
+    GO: golang
+    MX: mx
+  # Environment attribute -> name of a tool baked in the image, e.g. GCC=15 -> gcc 15
+  image-tool-names:
+    GCC: gcc
+  ignored-attributes: [OS, IMAGE_DIGEST_REF, IMAGE_MANIFEST_URL, DEPRECATION_REPLACEMENT]
   openshift:
     ssh-service-port-name: 2222-ssh
     pod: |
@@ -285,6 +302,28 @@ environment-driver:
         spec:
           nodeSelector:
             acceptpncbuildagent: 'true'
+          initContainers:
+            # Without TOOLS_SOURCE=STORE the driver removes setup-tools, /mnt/tools mounts and volumes only setup-tools uses.
+            - name: setup-tools
+              image: "%{image}"
+              env:
+                - name: STORE_TOOLS
+                  value: "%{storeTools}"
+                - name: STORE_TOOLS_DEFAULT
+                  value: "%{storeToolsDefault}"
+              volumeMounts:
+                - name: store-tools
+                  mountPath: /mnt/store-tools
+                  readOnly: true
+                - name: tools
+                  mountPath: /mnt/tools
+          volumes:
+            - name: store-tools
+              persistentVolumeClaim:
+                claimName: store-tools
+                readOnly: true
+            - name: tools
+              emptyDir: {}
           containers:
             - name: pnc-build-agent-container
               image: "%{image}"
@@ -292,7 +331,12 @@ environment-driver:
                 - name: http
                   containerPort: %{containerPort}
                   protocol: TCP
+              volumeMounts:
+                - name: tools
+                  mountPath: /mnt/tools
               env:
+                - name: IMAGE_TOOLS
+                  value: "%{imageTools}"
                 - name: firewallAllowedDestinations
                   value: "%{firewallAllowedDestinations}"
                 - name: allowedHttpOutgoingDestinations

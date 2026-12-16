@@ -15,6 +15,9 @@ import org.eclipse.microprofile.context.ManagedExecutor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
+
 /**
  * @author <a href="mailto:matejonnet@gmail.com">Matej Lazar</a>
  */
@@ -51,5 +54,12 @@ public class BeanFactory {
     @ApplicationScoped
     public HttpClient getHttpClient() {
         return httpClient;
+    }
+
+    @Yaml
+    @Produces
+    @ApplicationScoped
+    public ObjectMapper getYamlMapper() {
+        return new ObjectMapper(new YAMLFactory());
     }
 }
