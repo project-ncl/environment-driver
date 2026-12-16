@@ -143,9 +143,10 @@ public class Driver {
     public static final String ERROR_MESSAGE_EXCEEDED_QUOTA = " The maximum quota available for the build environments has been exceeded.";
     public static final String BUILD_CONTAINER_NAME = "pnc-build-agent-container";
 
-    /** init container that copies the requested tools from the store into the tools mount */
+    /** Required name of the init container. */
     public static final String SETUP_TOOLS_CONTAINER_NAME = "setup-tools";
-    /** where setup-tools puts the tools for the build container */
+
+    /** Required mount path of the copied tools (not the store PVC). */
     public static final String TOOLS_MOUNT_PATH = "/mnt/tools";
 
     @Inject
